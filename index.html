@@ -1,4 +1,5 @@
 
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -61,13 +62,23 @@ textarea::placeholder{color:#8291a9}
 .sidebutton:active{background:#1a2941}
 .sidebutton svg{width:20px}
 .side-label{font-size:11px;color:#7788a3;letter-spacing:1px;margin:24px 12px 10px}
-.history-entry{padding:12px;border-radius:10px;font-size:13px;color:#b8c5d9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.settings{display:none;position:fixed;inset:0;z-index:10;background:#000a;align-items:center;justify-content:center;padding:20px}
-.settings.open{display:flex}
-.settings-card{width:100%;max-width:400px;background:#111d31;border:1px solid var(--border);border-radius:18px;padding:22px}
+.history-entry{padding:12px;border-radius:10px;font-size:13px;color:#b8c5d9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.history-entry:active{background:#1a2941}
+.settings,.auth-screen,.memory-screen{display:none;position:fixed;inset:0;z-index:10;background:#000c;align-items:center;justify-content:center;padding:20px}
+.settings.open,.auth-screen.open,.memory-screen.open{display:flex}
+.settings-card,.auth-card,.memory-card{width:100%;max-width:400px;max-height:85dvh;overflow:auto;background:#111d31;border:1px solid var(--border);border-radius:18px;padding:22px}
 .setting-row{display:flex;justify-content:space-between;align-items:center;padding:15px 0;border-top:1px solid #ffffff15}
-select{background:#1d2b43;color:white;border:1px solid var(--border);padding:8px;border-radius:8px}
-.settings-card p{font-size:13px;color:var(--muted);line-height:1.5}
+select,input{background:#1d2b43;color:white;border:1px solid var(--border);padding:11px;border-radius:9px}
+.settings-card p,.auth-card p{font-size:13px;color:var(--muted);line-height:1.5}
+.auth-card input{width:100%;margin:7px 0}
+.primary{width:100%;padding:13px;border:0;border-radius:12px;background:#dce9ff;color:#101a2a;font-weight:650;margin-top:12px}
+.secondary{width:100%;padding:12px;border:1px solid var(--border);border-radius:12px;background:#17243a;margin-top:9px}
+.auth-error{color:#ff9a9a!important;min-height:18px}
+.memory-item{padding:12px;border-bottom:1px solid #ffffff16;display:flex;gap:8px;align-items:center;font-size:13px}
+.memory-item span{flex:1}
+.memory-item button{border:0;background:#263650;border-radius:8px;padding:7px}
+.small-muted{font-size:12px;color:var(--muted)}
+@media(max-width:430px){.welcome h1{font-size:24px}.orb{width:min(76vw,330px)}}
 </style>
 </head>
 <body>
@@ -78,9 +89,8 @@ select{background:#1d2b43;color:white;border:1px solid var(--border);padding:8px
   <div class="brand">JARVIS</div>
  </div>
  <div class="header-right">
-  <button class="icon-btn" id="openVoice" aria-label="Voice mode">
-   <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg>
-  </button>
+  <button class="icon-btn" id="accountButton" aria-label="Account"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></button>
+  <button class="icon-btn" id="openVoice" aria-label="Voice mode"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg></button>
  </div>
 </header>
 <main>
@@ -113,22 +123,58 @@ select{background:#1d2b43;color:white;border:1px solid var(--border);padding:8px
 <div class="backdrop" id="backdrop"></div>
 <aside class="sidebar" id="sidebar">
  <div class="sidehead"><b>JARVIS</b><button class="icon-btn" id="closeMenu"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
- <button class="sidebutton" id="newChat"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New Chat</button>
- <button class="sidebutton" id="sideVoice"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/></svg>Voice Mode</button>
+ <button class="sidebutton" id="newChat">＋ New Chat</button>
+ <button class="sidebutton" id="sideVoice">♬ Voice Mode</button>
+ <button class="sidebutton" id="openMemories">✧ Memories</button>
  <div class="side-label">HISTORY</div>
  <div id="historyList"></div>
  <div style="flex:1"></div>
- <button class="sidebutton" id="openSettings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 13.5a7 7 0 0 0 0-3l2-1.5-2-3-2-3-2.3 1a8 8 0 0 0-2.5-1L14 3h-4l-.2 2a8 8 0 0 0-2.5 1L5 5 3 8l2 1.5a7 7 0 0 0 0 3L3 14l2 3 2.3-1a8 8 0 0 0 2.5 1L10 19h4l.2-2a8 8 0 0 0 2.5-1L19 17l2-3z"/></svg>Settings</button>
+ <button class="sidebutton" id="openSettings">Settings</button>
+ <button class="sidebutton" id="logoutButton">Log out</button>
 </aside>
-<div class="settings" id="settings">
- <div class="settings-card">
-  <div style="display:flex;justify-content:space-between;align-items:center"><b>Settings</b><button class="icon-btn" id="closeSettings"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
-  <div class="setting-row"><span>Speech language</span><select id="language"><option value="en-IN">English</option><option value="hi-IN">Hindi</option></select></div>
-  <p>Voice recognition requires microphone permission. iPhone Safari may stop listening when the app is in the background or the screen is locked.</p>
+
+<div class="auth-screen open" id="authScreen">
+ <div class="auth-card">
+  <h2 id="authTitle">Welcome to JARVIS</h2>
+  <p>Sign in to your private assistant account.</p>
+  <form id="authForm">
+   <input id="email" type="email" autocomplete="email" placeholder="Email address" required>
+   <input id="password" type="password" autocomplete="current-password" placeholder="Password (minimum 8 characters)" minlength="8" required>
+   <button class="primary" id="authSubmit" type="submit">Log in</button>
+  </form>
+  <button class="secondary" id="toggleAuth" type="button">Create an account</button>
+  <p class="auth-error" id="authError"></p>
+  <p class="small-muted">Use your own private email and a unique password.</p>
  </div>
 </div>
 
+<div class="settings" id="settings">
+ <div class="settings-card">
+  <div style="display:flex;justify-content:space-between;align-items:center"><b>Settings</b><button class="icon-btn" id="closeSettings">×</button></div>
+  <div class="setting-row"><span>Speech language</span><select id="language"><option value="en-IN">English</option><option value="hi-IN">Hindi</option></select></div>
+  <p>Voice recognition requires microphone permission. iPhone Safari may stop listening when the app is in the background or the screen is locked.</p>
+  <p id="accountEmail" class="small-muted"></p>
+ </div>
+</div>
+
+<div class="memory-screen" id="memoryScreen">
+ <div class="memory-card">
+  <div style="display:flex;justify-content:space-between;align-items:center"><b>JARVIS Memories</b><button class="icon-btn" id="closeMemories">×</button></div>
+  <p class="small-muted">Memories are private to your account. Add only information you want JARVIS to remember.</p>
+  <form id="memoryForm">
+   <input id="memoryInput" maxlength="1000" placeholder="What should JARVIS remember?" required style="width:100%">
+   <button class="primary" type="submit">Save memory</button>
+  </form>
+  <div id="memoryList"></div>
+ </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
+const SUPABASE_URL="https://qlaxqjiazsmyjmixtmhk.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY="sb_publishable_KtJgJoeulVd3QxWzslOYKQ_9Or2nyNr";
+const supabase=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+
 const orbArt=`
 <svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
 <defs>
@@ -179,18 +225,31 @@ const orbArt=`
 document.querySelectorAll(".orb").forEach(el=>el.innerHTML=orbArt);
 
 const $=id=>document.getElementById(id);
-let messages=[],titles=[],recognition=null,listening=false,awaiting=false,voiceMode=false,speaking=false,lang="en-IN",restart=null;
+let messages=[],conversationId=null,recognition=null,listening=false,awaiting=false,voiceMode=false,speaking=false,lang="en-IN",restart=null,signup=false;
 
-function renderHistory(){
- $("historyList").innerHTML="";
- titles.slice().reverse().forEach(t=>{
-  const d=document.createElement("div");d.className="history-entry";d.textContent=t;$("historyList").appendChild(d);
- });
+async function session(){
+ const {data}=await supabase.auth.getSession();
+ return data.session;
 }
+
+async function api(action,extra={}){
+ const s=await session();
+ if(!s)throw new Error("Please log in again.");
+ const response=await fetch("/api/chat",{
+  method:"POST",
+  headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({action,accessToken:s.access_token,...extra})
+ });
+ const data=await response.json();
+ if(!response.ok)throw new Error(data.error||"Request failed.");
+ return data;
+}
+
 function showChat(){
  $("welcome").style.display=messages.length?"none":"flex";
  $("chat").classList.toggle("active",messages.length>0);
 }
+
 function addMessage(role,text){
  const row=document.createElement("div");row.className="message";
  const avatar=document.createElement("div");avatar.className="avatar";avatar.textContent=role==="user"?"Y":"J";
@@ -198,308 +257,235 @@ function addMessage(role,text){
  const p=document.createElement("p");p.textContent=text;body.appendChild(p);
  row.append(avatar,body);$("chat").appendChild(row);$("chat").scrollTop=$("chat").scrollHeight;
 }
+
 function closeSidebar(){$("sidebar").classList.remove("open");$("backdrop").classList.remove("open")}
 function openSidebar(){$("sidebar").classList.add("open");$("backdrop").classList.add("open")}
 function status(t){$("status").textContent=t}
 
-/* Improved iPhone speech output */
 function speak(text){
- if(!("speechSynthesis" in window)){
-  status("Speech is not supported by this browser.");
-  return;
- }
-
- const resumeAfterSpeech=voiceMode;
+ if(!("speechSynthesis" in window))return;
+ const resume=voiceMode;
  stopListening();
  speechSynthesis.cancel();
-
  const u=new SpeechSynthesisUtterance(text);
  u.lang=/[\u0900-\u097F]/.test(text)?"hi-IN":"en-IN";
- u.rate=1.12;
- u.pitch=0.9;
- u.volume=1;
-
+ u.rate=1.12;u.pitch=.9;u.volume=1;
  const voices=speechSynthesis.getVoices();
- const v=voices.find(x=>x.lang.toLowerCase()===u.lang.toLowerCase())
-  ||voices.find(x=>x.lang.toLowerCase().startsWith(u.lang.slice(0,2)));
+ const v=voices.find(x=>x.lang.toLowerCase()===u.lang.toLowerCase())||voices.find(x=>x.lang.toLowerCase().startsWith(u.lang.slice(0,2)));
  if(v)u.voice=v;
-
- u.onstart=()=>{
-  speaking=true;
-  if(voiceMode)status("JARVIS is speaking...");
- };
-
- u.onend=()=>{
-  speaking=false;
-  if(resumeAfterSpeech&&voiceMode){
-   status("Listening...");
-   startListening();
-  }else if(voiceMode){
-   status("Ready when you are, boss.");
-  }
- };
-
- u.onerror=e=>{
-  speaking=false;
-  if(voiceMode)status("Speech error: "+e.error);
- };
-
- speechSynthesis.speak(u);
- speechSynthesis.resume();
+ u.onstart=()=>{speaking=true;if(voiceMode)status("JARVIS is speaking...")};
+ u.onend=()=>{speaking=false;if(resume&&voiceMode){status("Listening...");startListening()}else if(voiceMode)status("Ready when you are, boss.")};
+ u.onerror=()=>{speaking=false;if(voiceMode)status("Speech error.")};
+ speechSynthesis.speak(u);speechSynthesis.resume();
 }
 
-/* Gemini backend connection */
 async function ask(text){
- text=text.trim();
- if(!text)return;
-
- if(!messages.length){
-  titles.push(text.slice(0,42));
-  renderHistory();
- }
-
+ text=text.trim();if(!text)return;
+ const s=await session();
+ if(!s){$("authScreen").classList.add("open");return}
+ if(!messages.length&&!conversationId){}
  messages.push({role:"user",content:text});
- addMessage("user",text);
- showChat();
-
- $("input").value="";
- $("input").style.height="auto";
-
+ addMessage("user",text);showChat();
+ $("input").value="";$("input").style.height="auto";
  if(voiceMode)status("Thinking...");
-
- const wait=document.createElement("div");
- wait.className="message";
- wait.id="wait";
+ const wait=document.createElement("div");wait.className="message";wait.id="wait";
  wait.innerHTML='<div class="avatar">J</div><div class="message-content">Thinking...</div>';
  $("chat").appendChild(wait);
-
  try{
-  const conversation=messages.slice(-16).map(m=>({
-   role:m.role==="assistant"?"model":"user",
-   text:m.content
-  }));
-
-  const response=await fetch("/api/chat",{
-   method:"POST",
-   headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({messages:conversation})
+  const data=await api("chat",{
+   conversationId,
+   messages:messages.slice(-16).map(m=>({role:m.role==="assistant"?"model":"user",text:m.content}))
   });
-
-  const data=await response.json();
-
-  if(!response.ok){
-   throw new Error(data.error||data.message||"Server error "+response.status);
-  }
-
-  const reply=data.reply||data.text||data.response||data.message||"I couldn't generate a response.";
-
-  messages.push({role:"assistant",content:reply});
-  $("wait")?.remove();
-  addMessage("assistant",reply);
-
-  if(voiceMode)speak(reply);
-
+  conversationId=data.conversationId;
+  messages.push({role:"assistant",content:data.reply});
+  $("wait")?.remove();addMessage("assistant",data.reply);
+  if(voiceMode)speak(data.reply);
  }catch(error){
   $("wait")?.remove();
-  const msg="Sorry, boss. Connection problem: "+error.message;
+  const msg="Sorry, boss. "+error.message;
   addMessage("assistant",msg);
   if(voiceMode)speak(msg);
  }
 }
 
-$("form").addEventListener("submit",e=>{
- e.preventDefault();
- ask($("input").value);
-});
+async function loadHistory(){
+ try{
+  const data=await api("listConversations");
+  $("historyList").innerHTML="";
+  data.conversations.forEach(item=>{
+   const d=document.createElement("div");d.className="history-entry";
+   d.textContent=item.title;
+   d.onclick=()=>loadConversation(item.id);
+   $("historyList").appendChild(d);
+  });
+ }catch(e){console.error(e)}
+}
 
-$("input").addEventListener("input",e=>{
- e.target.style.height="auto";
- e.target.style.height=Math.min(e.target.scrollHeight,120)+"px";
-});
+async function loadConversation(id){
+ try{
+  const data=await api("loadConversation",{conversationId:id});
+  conversationId=id;messages=[];$("chat").innerHTML="";
+  data.messages.forEach(m=>{
+   const role=m.role==="model"?"assistant":"user";
+   messages.push({role,content:m.content});addMessage(role,m.content);
+  });
+  showChat();closeSidebar();
+ }catch(e){alert(e.message)}
+}
+
+async function loadMemories(){
+ try{
+  const data=await api("listMemories");
+  $("memoryList").innerHTML="";
+  if(!data.memories.length){
+   $("memoryList").textContent="No memories saved yet.";
+   return;
+  }
+  data.memories.forEach(m=>{
+   const row=document.createElement("div");row.className="memory-item";
+   const span=document.createElement("span");span.textContent=m.content;
+   const del=document.createElement("button");del.textContent="Delete";
+   del.onclick=async()=>{
+    try{await api("deleteMemory",{memoryId:m.id});loadMemories()}
+    catch(e){alert(e.message)}
+   };
+   row.append(span,del);$("memoryList").appendChild(row);
+  });
+ }catch(e){alert(e.message)}
+}
+
+$("memoryForm").onsubmit=async e=>{
+ e.preventDefault();
+ try{
+  await api("saveMemory",{content:$("memoryInput").value,category:"general"});
+  $("memoryInput").value="";loadMemories();
+ }catch(error){alert(error.message)}
+};
 
 function stopListening(){
- clearTimeout(restart);
- listening=false;
- if(recognition){
-  recognition.onend=null;
-  recognition.onerror=null;
-  recognition.onresult=null;
-  try{recognition.stop()}catch(e){}
-  recognition=null;
- }
- $("chatMic").classList.remove("listening");
- $("voiceMic").classList.remove("listening");
+ clearTimeout(restart);listening=false;
+ if(recognition){recognition.onend=null;recognition.onerror=null;recognition.onresult=null;try{recognition.stop()}catch(e){}recognition=null}
+ $("chatMic").classList.remove("listening");$("voiceMic").classList.remove("listening");
 }
 
 function startListening(){
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SR){status("Voice recognition is not supported here.");return}
  if(listening||speaking)return;
-
  try{
-  const rec=new SR();
-  recognition=rec;
-  rec.lang=lang;
-  rec.continuous=false;
-  rec.interimResults=false;
-  listening=true;
-
-  $("chatMic").classList.add("listening");
-  $("voiceMic").classList.add("listening");
-
+  const rec=new SR();recognition=rec;rec.lang=lang;rec.continuous=false;rec.interimResults=false;listening=true;
+  $("chatMic").classList.add("listening");$("voiceMic").classList.add("listening");
   if(voiceMode)status("Listening...");
-
-  rec.onresult=e=>{
-   handleSpeech(e.results[e.results.length-1][0].transcript.trim());
-  };
-
-  rec.onerror=e=>{
-   if(e.error==="not-allowed"||e.error==="service-not-allowed"){
-    stopListening();
-    status("Please allow microphone access.");
-   }
-  };
-
-  rec.onend=()=>{
-   if(recognition===rec)recognition=null;
-   if(listening&&!speaking){
-    restart=setTimeout(startListening,800);
-   }else{
-    $("chatMic").classList.remove("listening");
-    $("voiceMic").classList.remove("listening");
-   }
-  };
-
+  rec.onresult=e=>handleSpeech(e.results[e.results.length-1][0].transcript.trim());
+  rec.onerror=e=>{if(e.error==="not-allowed"||e.error==="service-not-allowed"){stopListening();status("Please allow microphone access.")}};
+  rec.onend=()=>{if(recognition===rec)recognition=null;if(listening&&!speaking)restart=setTimeout(startListening,800);else{$("chatMic").classList.remove("listening");$("voiceMic").classList.remove("listening")}};
   rec.start();
- }catch(e){
-  listening=false;
-  status("Could not start microphone. Try again.");
- }
+ }catch(e){listening=false;status("Could not start microphone. Try again.")}
 }
 
 function handleSpeech(text){
  const wake=/\b(?:hey\s+jarvis|hi\s+jarvis|jarvis)\b/i;
  const command=text.replace(wake,"").trim();
-
- if(wake.test(text)){
-  if(command){
-   awaiting=false;
-   ask(command);
-  }else{
-   awaiting=true;
-   status("Yes, boss?");
-   speak("Yes, boss?");
-  }
- }else if(awaiting){
-  awaiting=false;
-  ask(text);
- }else if(voiceMode){
-  ask(text);
- }else{
-  $("input").value=text;
-  ask(text);
- }
+ if(wake.test(text)){if(command){awaiting=false;ask(command)}else{awaiting=true;status("Yes, boss?");speak("Yes, boss?")}}
+ else if(awaiting){awaiting=false;ask(text)}
+ else if(voiceMode)ask(text);
+ else{$("input").value=text;ask(text)}
 }
 
-function openVoiceMode(){
- voiceMode=true;
- $("voice").classList.add("open");
- $("composerArea").style.display="none";
- status("Ready when you are, boss.");
-}
-
-function closeVoiceMode(){
- voiceMode=false;
- stopListening();
- speechSynthesis.cancel();
- speaking=false;
- $("voice").classList.remove("open");
- $("composerArea").style.display="block";
-}
+function openVoiceMode(){voiceMode=true;$("voice").classList.add("open");$("composerArea").style.display="none";status("Ready when you are, boss.")}
+function closeVoiceMode(){voiceMode=false;stopListening();speechSynthesis.cancel();speaking=false;$("voice").classList.remove("open");$("composerArea").style.display="block"}
 
 function newChat(){
- stopListening();
- speechSynthesis.cancel();
- messages=[];
- $("chat").innerHTML="";
- showChat();
- closeSidebar();
+ stopListening();speechSynthesis.cancel();messages=[];conversationId=null;$("chat").innerHTML="";showChat();closeSidebar();
 }
 
-$("menu").onclick=openSidebar;
-$("closeMenu").onclick=closeSidebar;
-$("backdrop").onclick=closeSidebar;
-$("newChat").onclick=newChat;
+async function logout(){
+ stopListening();speechSynthesis.cancel();
+ await supabase.auth.signOut();
+ messages=[];conversationId=null;$("chat").innerHTML="";
+ $("authScreen").classList.add("open");closeSidebar();
+}
 
-$("openVoice").onclick=openVoiceMode;
-$("sideVoice").onclick=()=>{
- closeSidebar();
- openVoiceMode();
+$("authForm").onsubmit=async e=>{
+ e.preventDefault();$("authError").textContent="";
+ const email=$("email").value.trim(),password=$("password").value;
+ $("authSubmit").disabled=true;
+ try{
+  if(signup){
+   const {data,error}=await supabase.auth.signUp({email,password});
+   if(error)throw error;
+   if(!data.session){
+    $("authError").textContent="Check your email to confirm your account, then log in.";
+    return;
+   }
+  }else{
+   const {error}=await supabase.auth.signInWithPassword({email,password});
+   if(error)throw error;
+  }
+  $("authScreen").classList.remove("open");
+  $("accountEmail").textContent=email;
+  await loadHistory();
+ }catch(error){$("authError").textContent=error.message}
+ finally{$("authSubmit").disabled=false}
 };
 
-$("closeVoice").onclick=closeVoiceMode;
+$("toggleAuth").onclick=()=>{
+ signup=!signup;
+ $("authTitle").textContent=signup?"Create your JARVIS account":"Welcome to JARVIS";
+ $("authSubmit").textContent=signup?"Create account":"Log in";
+ $("toggleAuth").textContent=signup?"Back to login":"Create an account";
+ $("password").autocomplete=signup?"new-password":"current-password";
+ $("authError").textContent="";
+};
 
-/* Microphone tap unlocks iPhone speech playback */
-$("voiceMic").onclick=()=>{
- if(listening){
-  stopListening();
-  status("Microphone paused.");
+supabase.auth.onAuthStateChange(async(event,session)=>{
+ if(session){
+  $("authScreen").classList.remove("open");
+  $("accountEmail").textContent=session.user.email||"";
+  await loadHistory();
  }else{
-  awaiting=false;
-  speechSynthesis.cancel();
+  $("authScreen").classList.add("open");
+ }
+});
 
+$("form").addEventListener("submit",e=>{e.preventDefault();ask($("input").value)});
+$("input").addEventListener("input",e=>{e.target.style.height="auto";e.target.style.height=Math.min(e.target.scrollHeight,120)+"px"});
+
+$("menu").onclick=openSidebar;$("closeMenu").onclick=closeSidebar;$("backdrop").onclick=closeSidebar;
+$("newChat").onclick=newChat;
+$("openVoice").onclick=openVoiceMode;
+$("sideVoice").onclick=()=>{closeSidebar();openVoiceMode()};
+$("closeVoice").onclick=closeVoiceMode;
+$("voiceMic").onclick=()=>{
+ if(listening){stopListening();status("Microphone paused.")}
+ else{
+  awaiting=false;speechSynthesis.cancel();
   const unlock=new SpeechSynthesisUtterance("Voice ready.");
-  unlock.lang=lang;
-  unlock.volume=1;
-  unlock.rate=1;
-
-  unlock.onend=()=>{
-   speaking=false;
-   startListening();
-  };
-
-  unlock.onerror=()=>{
-   speaking=false;
-   startListening();
-  };
-
-  speaking=true;
-  status("Starting voice...");
-  speechSynthesis.speak(unlock);
-  speechSynthesis.resume();
+  unlock.lang=lang;unlock.onend=()=>{speaking=false;startListening()};
+  unlock.onerror=()=>{speaking=false;startListening()};
+  speaking=true;status("Starting voice...");speechSynthesis.speak(unlock);speechSynthesis.resume();
  }
 };
-
-$("chatMic").onclick=()=>{
- openVoiceMode();
- $("voiceMic").click();
-};
-
-$("stopSpeech").onclick=()=>{
- speechSynthesis.cancel();
- speaking=false;
- stopListening();
- status("Speaking stopped.");
-};
-
-$("openSettings").onclick=()=>{
- closeSidebar();
- $("settings").classList.add("open");
-};
-
+$("chatMic").onclick=()=>{openVoiceMode();$("voiceMic").click()};
+$("stopSpeech").onclick=()=>{speechSynthesis.cancel();speaking=false;stopListening();status("Speaking stopped.")};
+$("openSettings").onclick=()=>{closeSidebar();$("settings").classList.add("open")};
 $("closeSettings").onclick=()=>$("settings").classList.remove("open");
+$("settings").onclick=e=>{if(e.target===$("settings"))$("settings").classList.remove("open")};
+$("openMemories").onclick=()=>{closeSidebar();$("memoryScreen").classList.add("open");loadMemories()};
+$("closeMemories").onclick=()=>$("memoryScreen").classList.remove("open");
+$("memoryScreen").onclick=e=>{if(e.target===$("memoryScreen"))$("memoryScreen").classList.remove("open")};
+$("logoutButton").onclick=logout;
+$("accountButton").onclick=()=>{$("settings").classList.add("open")};
+$("language").onchange=e=>{lang=e.target.value;if(listening){stopListening();startListening()}};
 
-$("settings").onclick=e=>{
- if(e.target===$("settings"))$("settings").classList.remove("open");
-};
-
-$("language").onchange=e=>{
- lang=e.target.value;
- if(listening){
-  stopListening();
-  startListening();
+(async()=>{
+ const s=await session();
+ if(s){
+  $("authScreen").classList.remove("open");
+  $("accountEmail").textContent=s.user.email||"";
+  await loadHistory();
  }
-};
+})();
 </script>
 </body>
 </html>
