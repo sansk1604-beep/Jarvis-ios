@@ -1,13 +1,77 @@
 
-
 const MODELS = [
   "gemini-3.8-flash",
   "gemini-3.5-flash-lite"
 ];
 
+const MAX_MESSAGES = 16;
+const MAX_MESSAGE_LENGTH = 6000;
+const TIMEOUT_MS = 20000;
 const TIMEZONE = "Asia/Kolkata";
 
-function getLiveContext() {
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_SECRET_KEY = process.env.SUPABASE_SECRET_KEY;
+const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
+
+function headers(key) {
+  return {
+    apikey: key,
+    Authorization: `Bearer ${key}`,
+    "Content-Type": "application/json"
+  };
+}
+
+async function verifyUser(token) {
+  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
+    throw new Error("Supabase configuration is missing.");
+  }
+
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    headers: {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      Authorization: `Bearer ${token}`
+    }
+  });
+
+  if (!response.ok) {
+    throw new Error("Your session has expired. Please log in again.");
+  }
+
+  return response.json();
+}
+
+async function db(path, options = {}) {
+  if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
+    throw new Error("Database configuration is missing.");
+  }
+
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    ...options,
+    headers: {
+      ...headers(SUPABASE_SECRET_KEY),
+      Prefer: "return=representation",
+      ...options.headers
+    }
+  });
+
+  const text = await response.text();
+  let data = null;
+
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text;
+  }
+
+  if (!response.ok) {
+    console.error("Database error:", response.status, data);
+    throw new Error("Database operation failed.");
+  }
+
+  return data;
+}
+
+function currentContext() {
   const now = new Date();
 
   const date = new Intl.DateTimeFormat("en-IN", {
@@ -21,68 +85,48 @@ function getLiveContext() {
   const time = new Intl.DateTimeFormat("en-IN", {
     hour: "2-digit",
     minute: "2-digit",
-    second: "2-digit",
     hour12: true,
     timeZone: TIMEZONE
   }).format(now);
 
-  return `
-LIVE SYSTEM CONTEXT:
-Current date: ${date}
-Current time: ${time}
-Timezone: ${TIMEZONE}
-
-Always use this live date and time when answering questions about today.
-Never claim the current year is 2024.
-Do not invent current events or claim to have searched the internet.
-`;
+  return `Current date: ${date}. Current time: ${time}. Timezone: ${TIMEZONE}.`;
 }
 
-function getSystemPrompt() {
+function systemPrompt(memories = []) {
+  const memoryText = memories.length
+    ? memories.map(m => `- ${m.content}`).join("\n")
+    : "No saved memories yet.";
+
   return `
 You are JARVIS, an intelligent personal AI assistant.
 
 PERSONALITY:
 - Speak naturally, confidently and respectfully.
 - Address the user as boss occasionally, not in every reply.
-- Be intelligent, practical, helpful and honest.
 - Understand English, Hindi and Hinglish.
 - Reply in the language the user uses.
-- Give useful advice and clear explanations.
-- Remember the conversation context provided.
+- Be practical, intelligent, helpful and honest.
 - Never pretend to perform actions you cannot perform.
 - Avoid repetitive robotic responses.
-- Avoid unnecessary introductions and repeated conclusions.
 - Answer simple questions directly.
-- Think carefully before answering complex questions.
-- Break complicated tasks into clear steps.
-- If you are uncertain, say so honestly.
+- Explain complex tasks clearly.
+- If uncertain, say so honestly.
 
-RESPONSE STYLE:
-- Sound like a capable personal AI assistant.
-- Be concise when the question is simple.
-- Give detailed answers when the task needs them.
-- Do not unnecessarily repeat the user's question.
-- Maintain context throughout the conversation.
+MEMORY:
+The following are saved facts supplied by the user's private account.
+Use them when relevant. Do not invent memories.
+${memoryText}
 
-IDENTITY:
-You are JARVIS.
-Your purpose is to assist your boss.
+LIVE CONTEXT:
+${currentContext()}
 
-${getLiveContext()}
+You are JARVIS. Your purpose is to assist your boss.
 `;
 }
 
-const TIMEOUT_MS = 15000;
-const MAX_MESSAGES = 16;
-const MAX_MESSAGE_LENGTH = 6000;
-
-async function callGemini(model, contents, apiKey) {
+async function callGemini(model, contents, apiKey, memories) {
   const controller = new AbortController();
-
-  const timer = setTimeout(() => {
-    controller.abort();
-  }, TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
   try {
     const response = await fetch(
@@ -95,15 +139,12 @@ async function callGemini(model, contents, apiKey) {
         },
         body: JSON.stringify({
           systemInstruction: {
-            parts: [
-              {
-                text: getSystemPrompt()
-              }
-            ]
+            parts: [{ text: systemPrompt(memories) }]
           },
           contents,
           generationConfig: {
-            maxOutputTokens: 1536
+            maxOutputTokens: 1536,
+            temperature: 0.7
           }
         }),
         signal: controller.signal
@@ -116,7 +157,6 @@ async function callGemini(model, contents, apiKey) {
       const error = new Error(
         data?.error?.message || "Gemini request failed."
       );
-
       error.status = response.status;
       throw error;
     }
@@ -126,149 +166,248 @@ async function callGemini(model, contents, apiKey) {
       .join("")
       .trim();
 
-    if (!reply) {
-      throw new Error("Gemini returned an empty response.");
-    }
+    if (!reply) throw new Error("Gemini returned an empty response.");
 
     return reply;
-
   } finally {
     clearTimeout(timer);
   }
 }
 
-function isTemporary(error) {
-  return [
-    408,
-    429,
-    500,
-    502,
-    503,
-    504
-  ].includes(error.status) ||
-  error.name === "AbortError";
+function temporary(error) {
+  return [408, 429, 500, 502, 503, 504].includes(error.status) ||
+    error.name === "AbortError";
+}
+
+async function getMemories(userId) {
+  return await db(
+    `jarvis_memories?user_id=eq.${userId}&select=id,content,category,importance&order=importance.desc&limit=12`
+  );
+}
+
+async function createConversation(userId, title) {
+  const rows = await db("jarvis_conversations", {
+    method: "POST",
+    body: JSON.stringify([{
+      user_id: userId,
+      title: title.slice(0, 80) || "New Chat"
+    }])
+  });
+
+  return rows[0];
+}
+
+async function verifyConversation(id, userId) {
+  const rows = await db(
+    `jarvis_conversations?id=eq.${encodeURIComponent(id)}&user_id=eq.${userId}&select=id`
+  );
+
+  return rows?.length > 0;
+}
+
+async function saveMessage(userId, conversationId, role, content) {
+  await db("jarvis_messages", {
+    method: "POST",
+    body: JSON.stringify([{
+      user_id: userId,
+      conversation_id: conversationId,
+      role,
+      content: content.slice(0, MAX_MESSAGE_LENGTH)
+    }])
+  });
+}
+
+async function handleAction(action, userId, body, res) {
+  if (action === "listConversations") {
+    const rows = await db(
+      `jarvis_conversations?user_id=eq.${userId}&select=id,title,created_at,updated_at&order=updated_at.desc&limit=50`
+    );
+    return res.status(200).json({ conversations: rows });
+  }
+
+  if (action === "loadConversation") {
+    const id = String(body.conversationId || "");
+
+    if (!id || !(await verifyConversation(id, userId))) {
+      return res.status(404).json({ error: "Conversation not found." });
+    }
+
+    const rows = await db(
+      `jarvis_messages?conversation_id=eq.${encodeURIComponent(id)}&user_id=eq.${userId}&select=id,role,content,created_at&order=created_at.asc&limit=200`
+    );
+
+    return res.status(200).json({ messages: rows });
+  }
+
+  if (action === "listMemories") {
+    const rows = await getMemories(userId);
+    return res.status(200).json({ memories: rows });
+  }
+
+  if (action === "saveMemory") {
+    const content = String(body.content || "").trim();
+
+    if (!content || content.length > 1000) {
+      return res.status(400).json({ error: "Memory must be 1–1000 characters." });
+    }
+
+    const rows = await db("jarvis_memories", {
+      method: "POST",
+      body: JSON.stringify([{
+        user_id: userId,
+        content,
+        category: String(body.category || "general").slice(0, 40),
+        importance: 3
+      }])
+    });
+
+    return res.status(200).json({ memory: rows[0] });
+  }
+
+  if (action === "deleteMemory") {
+    const id = String(body.memoryId || "");
+
+    if (!id) return res.status(400).json({ error: "Memory ID required." });
+
+    await db(
+      `jarvis_memories?id=eq.${encodeURIComponent(id)}&user_id=eq.${userId}`,
+      { method: "DELETE" }
+    );
+
+    return res.status(200).json({ success: true });
+  }
+
+  if (action === "deleteConversation") {
+    const id = String(body.conversationId || "");
+
+    if (!id || !(await verifyConversation(id, userId))) {
+      return res.status(404).json({ error: "Conversation not found." });
+    }
+
+    await db(
+      `jarvis_conversations?id=eq.${encodeURIComponent(id)}&user_id=eq.${userId}`,
+      { method: "DELETE" }
+    );
+
+    return res.status(200).json({ success: true });
+  }
+
+  return null;
 }
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
   if (req.method !== "POST") {
-    return res.status(405).json({
-      error: "Method not allowed."
-    });
-  }
-
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-
-  if (!apiKey) {
-    return res.status(500).json({
-      error: "GEMINI_API_KEY is missing in Vercel."
-    });
+    return res.status(405).json({ error: "Method not allowed." });
   }
 
   try {
-    const { message, messages } = req.body || {};
+    const body = req.body || {};
+    const token = String(body.accessToken || "");
 
-    let contents = [];
-
-    if (Array.isArray(messages)) {
-      contents = messages
-        .filter(item =>
-          item &&
-          ["user", "model"].includes(item.role) &&
-          typeof item.text === "string" &&
-          item.text.trim()
-        )
-        .slice(-MAX_MESSAGES)
-        .map(item => ({
-          role: item.role,
-          parts: [
-            {
-              text: item.text.slice(0, MAX_MESSAGE_LENGTH)
-            }
-          ]
-        }));
+    if (!token) {
+      return res.status(401).json({ error: "Please log in first." });
     }
 
-    if (
-      contents.length === 0 &&
-      typeof message === "string" &&
-      message.trim()
-    ) {
-      contents.push({
-        role: "user",
-        parts: [
-          {
-            text: message.trim().slice(0, MAX_MESSAGE_LENGTH)
-          }
-        ]
-      });
+    const user = await verifyUser(token);
+    const userId = user.id;
+
+    if (body.action && body.action !== "chat") {
+      const result = await handleAction(body.action, userId, body, res);
+      if (result) return result;
+      return res.status(400).json({ error: "Unknown action." });
     }
 
-    if (!contents.length) {
-      return res.status(400).json({
-        error: "Please send a message."
-      });
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+
+    if (!apiKey) {
+      return res.status(500).json({ error: "Gemini API key is missing." });
     }
 
-    if (contents[contents.length - 1].role !== "user") {
-      return res.status(400).json({
-        error: "The latest message must be from the user."
-      });
+    if (!Array.isArray(body.messages)) {
+      return res.status(400).json({ error: "Messages are required." });
     }
 
+    const contents = body.messages
+      .filter(m =>
+        m &&
+        ["user", "model"].includes(m.role) &&
+        typeof m.text === "string" &&
+        m.text.trim()
+      )
+      .slice(-MAX_MESSAGES)
+      .map(m => ({
+        role: m.role,
+        parts: [{ text: m.text.trim().slice(0, MAX_MESSAGE_LENGTH) }]
+      }));
+
+    if (!contents.length || contents[contents.length - 1].role !== "user") {
+      return res.status(400).json({ error: "A user message is required." });
+    }
+
+    let conversationId = String(body.conversationId || "");
+    let conversation;
+
+    if (conversationId) {
+      if (!(await verifyConversation(conversationId, userId))) {
+        return res.status(404).json({ error: "Conversation not found." });
+      }
+    } else {
+      const firstText = contents.find(m => m.role === "user")
+        ?.parts?.[0]?.text || "New Chat";
+
+      conversation = await createConversation(userId, firstText);
+      conversationId = conversation.id;
+    }
+
+    const latestUserText = contents[contents.length - 1].parts[0].text;
+    await saveMessage(userId, conversationId, "user", latestUserText);
+
+    const memories = await getMemories(userId);
+    let reply;
     let lastError;
 
     for (const model of MODELS) {
       try {
-        const reply = await callGemini(
-          model,
-          contents,
-          apiKey
-        );
-
-        return res.status(200).json({
-          reply,
-          model
-        });
-
+        reply = await callGemini(model, contents, apiKey, memories);
+        break;
       } catch (error) {
         lastError = error;
+        console.error(`JARVIS ${model} failed:`, error.message);
 
-        console.error(
-          `JARVIS ${model} failed:`,
-          error.message
-        );
-
-        // Try the backup model after a failure.
-        // Do not waste time retrying the same model.
-        if (!isTemporary(error) && error.status !== 404) {
-          break;
-        }
+        if (!temporary(error) && error.status !== 404) break;
       }
     }
 
-    console.error(
-      "All JARVIS models failed:",
-      lastError?.message
+    if (!reply) {
+      throw lastError || new Error("JARVIS is temporarily unavailable.");
+    }
+
+    await saveMessage(userId, conversationId, "model", reply);
+
+    await db(
+      `jarvis_conversations?id=eq.${encodeURIComponent(conversationId)}&user_id=eq.${userId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ updated_at: new Date().toISOString() })
+      }
     );
 
-    const timedOut = lastError?.name === "AbortError";
-
-    return res.status(503).json({
-      error: timedOut
-        ? "JARVIS response timed out. Please try again."
-        : "JARVIS is temporarily unavailable. Please try again shortly."
+    return res.status(200).json({
+      reply,
+      conversationId
     });
 
   } catch (error) {
-    console.error(
-      "JARVIS server error:",
-      error.message
-    );
+    console.error("JARVIS server error:", error.message);
 
-    return res.status(500).json({
-      error: "JARVIS encountered a server error."
+    const authError = /session|log in/i.test(error.message);
+
+    return res.status(authError ? 401 : 500).json({
+      error: authError
+        ? "Your session expired. Please log in again."
+        : "JARVIS encountered a server error. Please try again."
     });
   }
 }
