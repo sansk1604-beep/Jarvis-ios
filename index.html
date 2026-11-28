@@ -1,5 +1,4 @@
 
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -78,6 +77,7 @@ select,input{background:#1d2b43;color:white;border:1px solid var(--border);paddi
 .memory-item span{flex:1}
 .memory-item button{border:0;background:#263650;border-radius:8px;padding:7px}
 .small-muted{font-size:12px;color:var(--muted)}
+button:disabled{opacity:.55;cursor:wait}
 @media(max-width:430px){.welcome h1{font-size:24px}.orb{width:min(76vw,330px)}}
 </style>
 </head>
@@ -119,7 +119,6 @@ select,input{background:#1d2b43;color:white;border:1px solid var(--border);paddi
  </form>
 </div>
 </div>
-
 <div class="backdrop" id="backdrop"></div>
 <aside class="sidebar" id="sidebar">
  <div class="sidehead"><b>JARVIS</b><button class="icon-btn" id="closeMenu"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
@@ -132,7 +131,6 @@ select,input{background:#1d2b43;color:white;border:1px solid var(--border);paddi
  <button class="sidebutton" id="openSettings">Settings</button>
  <button class="sidebutton" id="logoutButton">Log out</button>
 </aside>
-
 <div class="auth-screen open" id="authScreen">
  <div class="auth-card">
   <h2 id="authTitle">Welcome to JARVIS</h2>
@@ -143,11 +141,10 @@ select,input{background:#1d2b43;color:white;border:1px solid var(--border);paddi
    <button class="primary" id="authSubmit" type="submit">Log in</button>
   </form>
   <button class="secondary" id="toggleAuth" type="button">Create an account</button>
-  <p class="auth-error" id="authError"></p>
+  <p class="auth-error" id="authError" role="status"></p>
   <p class="small-muted">Use your own private email and a unique password.</p>
  </div>
 </div>
-
 <div class="settings" id="settings">
  <div class="settings-card">
   <div style="display:flex;justify-content:space-between;align-items:center"><b>Settings</b><button class="icon-btn" id="closeSettings">×</button></div>
@@ -156,7 +153,6 @@ select,input{background:#1d2b43;color:white;border:1px solid var(--border);paddi
   <p id="accountEmail" class="small-muted"></p>
  </div>
 </div>
-
 <div class="memory-screen" id="memoryScreen">
  <div class="memory-card">
   <div style="display:flex;justify-content:space-between;align-items:center"><b>JARVIS Memories</b><button class="icon-btn" id="closeMemories">×</button></div>
@@ -169,12 +165,38 @@ select,input{background:#1d2b43;color:white;border:1px solid var(--border);paddi
  </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- Load the browser UMD build explicitly. -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <script>
+"use strict";
+
+const $=id=>document.getElementById(id);
 const SUPABASE_URL="https://qlaxqjiazsmyjmixtmhk.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY="sb_publishable_KtJgJoeulVd3QxWzslOYKQ_9Or2nyNr";
-const supabase=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
 
+let supabaseClient=null;
+let messages=[],conversationId=null,recognition=null,listening=false,awaiting=false,voiceMode=false,speaking=false,lang="en-IN",restart=null,signup=false;
+
+function showAuthError(message){
+ $("authError").textContent=message;
+}
+function initSupabase(){
+ if(!window.supabase||typeof window.supabase.createClient!=="function"){
+  showAuthError("JARVIS could not load its sign-in service. Refresh the page and try again.");
+  $("authSubmit").disabled=true;
+  $("toggleAuth").disabled=true;
+  return false;
+ }
+ try{
+  supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+  return true;
+ }catch(error){
+  showAuthError("Sign-in service could not start: "+error.message);
+  $("authSubmit").disabled=true;
+  $("toggleAuth").disabled=true;
+  return false;
+ }
+}
 const orbArt=`
 <svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
 <defs>
@@ -224,14 +246,12 @@ const orbArt=`
 </svg>`;
 document.querySelectorAll(".orb").forEach(el=>el.innerHTML=orbArt);
 
-const $=id=>document.getElementById(id);
-let messages=[],conversationId=null,recognition=null,listening=false,awaiting=false,voiceMode=false,speaking=false,lang="en-IN",restart=null,signup=false;
-
 async function session(){
- const {data}=await supabase.auth.getSession();
+ if(!supabaseClient)return null;
+ const {data,error}=await supabaseClient.auth.getSession();
+ if(error)throw error;
  return data.session;
 }
-
 async function api(action,extra={}){
  const s=await session();
  if(!s)throw new Error("Please log in again.");
@@ -240,16 +260,14 @@ async function api(action,extra={}){
   headers:{"Content-Type":"application/json"},
   body:JSON.stringify({action,accessToken:s.access_token,...extra})
  });
- const data=await response.json();
+ const data=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error(data.error||"Request failed.");
  return data;
 }
-
 function showChat(){
  $("welcome").style.display=messages.length?"none":"flex";
  $("chat").classList.toggle("active",messages.length>0);
 }
-
 function addMessage(role,text){
  const row=document.createElement("div");row.className="message";
  const avatar=document.createElement("div");avatar.className="avatar";avatar.textContent=role==="user"?"Y":"J";
@@ -257,11 +275,9 @@ function addMessage(role,text){
  const p=document.createElement("p");p.textContent=text;body.appendChild(p);
  row.append(avatar,body);$("chat").appendChild(row);$("chat").scrollTop=$("chat").scrollHeight;
 }
-
 function closeSidebar(){$("sidebar").classList.remove("open");$("backdrop").classList.remove("open")}
 function openSidebar(){$("sidebar").classList.add("open");$("backdrop").classList.add("open")}
 function status(t){$("status").textContent=t}
-
 function speak(text){
  if(!("speechSynthesis" in window))return;
  const resume=voiceMode;
@@ -278,12 +294,10 @@ function speak(text){
  u.onerror=()=>{speaking=false;if(voiceMode)status("Speech error.")};
  speechSynthesis.speak(u);speechSynthesis.resume();
 }
-
 async function ask(text){
  text=text.trim();if(!text)return;
  const s=await session();
  if(!s){$("authScreen").classList.add("open");return}
- if(!messages.length&&!conversationId){}
  messages.push({role:"user",content:text});
  addMessage("user",text);showChat();
  $("input").value="";$("input").style.height="auto";
@@ -300,6 +314,7 @@ async function ask(text){
   messages.push({role:"assistant",content:data.reply});
   $("wait")?.remove();addMessage("assistant",data.reply);
   if(voiceMode)speak(data.reply);
+  loadHistory();
  }catch(error){
   $("wait")?.remove();
   const msg="Sorry, boss. "+error.message;
@@ -307,40 +322,34 @@ async function ask(text){
   if(voiceMode)speak(msg);
  }
 }
-
 async function loadHistory(){
  try{
   const data=await api("listConversations");
   $("historyList").innerHTML="";
-  data.conversations.forEach(item=>{
+  (data.conversations||[]).forEach(item=>{
    const d=document.createElement("div");d.className="history-entry";
    d.textContent=item.title;
    d.onclick=()=>loadConversation(item.id);
    $("historyList").appendChild(d);
   });
- }catch(e){console.error(e)}
+ }catch(e){console.error("History:",e.message)}
 }
-
 async function loadConversation(id){
  try{
   const data=await api("loadConversation",{conversationId:id});
   conversationId=id;messages=[];$("chat").innerHTML="";
-  data.messages.forEach(m=>{
+  (data.messages||[]).forEach(m=>{
    const role=m.role==="model"?"assistant":"user";
    messages.push({role,content:m.content});addMessage(role,m.content);
   });
   showChat();closeSidebar();
  }catch(e){alert(e.message)}
 }
-
 async function loadMemories(){
  try{
   const data=await api("listMemories");
   $("memoryList").innerHTML="";
-  if(!data.memories.length){
-   $("memoryList").textContent="No memories saved yet.";
-   return;
-  }
+  if(!data.memories?.length){$("memoryList").textContent="No memories saved yet.";return}
   data.memories.forEach(m=>{
    const row=document.createElement("div");row.className="memory-item";
    const span=document.createElement("span");span.textContent=m.content;
@@ -353,7 +362,6 @@ async function loadMemories(){
   });
  }catch(e){alert(e.message)}
 }
-
 $("memoryForm").onsubmit=async e=>{
  e.preventDefault();
  try{
@@ -361,13 +369,11 @@ $("memoryForm").onsubmit=async e=>{
   $("memoryInput").value="";loadMemories();
  }catch(error){alert(error.message)}
 };
-
 function stopListening(){
  clearTimeout(restart);listening=false;
  if(recognition){recognition.onend=null;recognition.onerror=null;recognition.onresult=null;try{recognition.stop()}catch(e){}recognition=null}
  $("chatMic").classList.remove("listening");$("voiceMic").classList.remove("listening");
 }
-
 function startListening(){
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SR){status("Voice recognition is not supported here.");return}
@@ -382,7 +388,6 @@ function startListening(){
   rec.start();
  }catch(e){listening=false;status("Could not start microphone. Try again.")}
 }
-
 function handleSpeech(text){
  const wake=/\b(?:hey\s+jarvis|hi\s+jarvis|jarvis)\b/i;
  const command=text.replace(wake,"").trim();
@@ -391,66 +396,59 @@ function handleSpeech(text){
  else if(voiceMode)ask(text);
  else{$("input").value=text;ask(text)}
 }
-
 function openVoiceMode(){voiceMode=true;$("voice").classList.add("open");$("composerArea").style.display="none";status("Ready when you are, boss.")}
 function closeVoiceMode(){voiceMode=false;stopListening();speechSynthesis.cancel();speaking=false;$("voice").classList.remove("open");$("composerArea").style.display="block"}
-
 function newChat(){
  stopListening();speechSynthesis.cancel();messages=[];conversationId=null;$("chat").innerHTML="";showChat();closeSidebar();
 }
-
 async function logout(){
  stopListening();speechSynthesis.cancel();
- await supabase.auth.signOut();
+ await supabaseClient.auth.signOut();
  messages=[];conversationId=null;$("chat").innerHTML="";
  $("authScreen").classList.add("open");closeSidebar();
 }
-
-$("authForm").onsubmit=async e=>{
- e.preventDefault();$("authError").textContent="";
+async function handleAuthSubmit(e){
+ e.preventDefault();
+ showAuthError("");
+ if(!supabaseClient){showAuthError("Sign-in service is unavailable. Refresh and try again.");return}
  const email=$("email").value.trim(),password=$("password").value;
+ if(!email||!password){showAuthError("Enter your email and password.");return}
+ if(password.length<8){showAuthError("Your password must be at least 8 characters.");return}
  $("authSubmit").disabled=true;
+ $("authSubmit").textContent=signup?"Creating account...":"Logging in...";
  try{
   if(signup){
-   const {data,error}=await supabase.auth.signUp({email,password});
+   const {data,error}=await supabaseClient.auth.signUp({email,password});
    if(error)throw error;
    if(!data.session){
-    $("authError").textContent="Check your email to confirm your account, then log in.";
+    showAuthError("Account created. Check your email to confirm it, then log in.");
     return;
    }
   }else{
-   const {error}=await supabase.auth.signInWithPassword({email,password});
+   const {error}=await supabaseClient.auth.signInWithPassword({email,password});
    if(error)throw error;
   }
   $("authScreen").classList.remove("open");
   $("accountEmail").textContent=email;
   await loadHistory();
- }catch(error){$("authError").textContent=error.message}
- finally{$("authSubmit").disabled=false}
-};
-
-$("toggleAuth").onclick=()=>{
+ }catch(error){
+  showAuthError(error.message||"Unable to sign in. Please try again.");
+ }finally{
+  $("authSubmit").disabled=false;
+  $("authSubmit").textContent=signup?"Create account":"Log in";
+ }
+}
+$("authForm").addEventListener("submit",handleAuthSubmit);
+$("toggleAuth").addEventListener("click",()=>{
  signup=!signup;
  $("authTitle").textContent=signup?"Create your JARVIS account":"Welcome to JARVIS";
  $("authSubmit").textContent=signup?"Create account":"Log in";
  $("toggleAuth").textContent=signup?"Back to login":"Create an account";
  $("password").autocomplete=signup?"new-password":"current-password";
- $("authError").textContent="";
-};
-
-supabase.auth.onAuthStateChange(async(event,session)=>{
- if(session){
-  $("authScreen").classList.remove("open");
-  $("accountEmail").textContent=session.user.email||"";
-  await loadHistory();
- }else{
-  $("authScreen").classList.add("open");
- }
+ showAuthError("");
 });
-
 $("form").addEventListener("submit",e=>{e.preventDefault();ask($("input").value)});
 $("input").addEventListener("input",e=>{e.target.style.height="auto";e.target.style.height=Math.min(e.target.scrollHeight,120)+"px"});
-
 $("menu").onclick=openSidebar;$("closeMenu").onclick=closeSidebar;$("backdrop").onclick=closeSidebar;
 $("newChat").onclick=newChat;
 $("openVoice").onclick=openVoiceMode;
@@ -475,17 +473,32 @@ $("openMemories").onclick=()=>{closeSidebar();$("memoryScreen").classList.add("o
 $("closeMemories").onclick=()=>$("memoryScreen").classList.remove("open");
 $("memoryScreen").onclick=e=>{if(e.target===$("memoryScreen"))$("memoryScreen").classList.remove("open")};
 $("logoutButton").onclick=logout;
-$("accountButton").onclick=()=>{$("settings").classList.add("open")};
+$("accountButton").onclick=()=>$("settings").classList.add("open");
 $("language").onchange=e=>{lang=e.target.value;if(listening){stopListening();startListening()}};
 
-(async()=>{
- const s=await session();
- if(s){
-  $("authScreen").classList.remove("open");
-  $("accountEmail").textContent=s.user.email||"";
-  await loadHistory();
- }
-})();
+if(initSupabase()){
+ supabaseClient.auth.onAuthStateChange(async(event,session)=>{
+  if(session){
+   $("authScreen").classList.remove("open");
+   $("accountEmail").textContent=session.user.email||"";
+   await loadHistory();
+  }else{
+   $("authScreen").classList.add("open");
+  }
+ });
+ (async()=>{
+  try{
+   const s=await session();
+   if(s){
+    $("authScreen").classList.remove("open");
+    $("accountEmail").textContent=s.user.email||"";
+    await loadHistory();
+   }
+  }catch(error){
+   showAuthError("Unable to check your login session. Please refresh the page.");
+  }
+ })();
+}
 </script>
 </body>
 </html>
